@@ -129,6 +129,10 @@
                             <button class="btn__participate__delete">펀딩 참여 취소</button>
                         </form>
                     </div>
+                {% elif order.order_status %}
+                    <div class="order__participate__desc">
+                        <p>완료된 주문이라 참여할 수 없습니다.</p>
+                    </div>
                 {% else %}
                     <div class="order__btn__participate">
                         <form action="{% url 'funding:funding_create' order.pk %}" method="POST">

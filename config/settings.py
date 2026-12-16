@@ -1,34 +1,56 @@
 from pathlib import Path
 import os, json
 from django.core.exceptions import ImproperlyConfigured
-import pymysql
-pymysql.install_as_MySQLdb()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+# 설정값은 secret.json (기존 방식) -> 환경변수 순서로 찾는다.
+# 둘 다 없으면 default 를 쓰고, default 도 없으면 오류를 낸다.
 secret_file = os.path.join(BASE_DIR, 'secret.json')
-with open(secret_file) as f:
-    secrets = json.loads(f.read())
+secrets = {}
+if os.path.exists(secret_file):
+    with open(secret_file) as f:
+        secrets = json.loads(f.read())
 
-def get_secret(setting, secrets=secrets):
-    try:
+_MISSING = object()
+
+def get_secret(setting, default=_MISSING, secrets=secrets):
+    if setting in secrets:
         return secrets[setting]
-    except KeyError:
-        error_msg = "Set the {} enviroment variable".format(setting)
-        raise ImproperlyConfigured(error_msg)
+    if setting in os.environ:
+        return os.environ[setting]
+    if default is not _MISSING:
+        return default
+    error_msg = "Set the {} enviroment variable".format(setting)
+    raise ImproperlyConfigured(error_msg)
 
-SECRET_KEY = get_secret("SECRET_KEY")
-DB_ENGINE = get_secret("DB_ENGINE")
-DB_NAME = get_secret("DB_NAME")
-DB_USER = get_secret("DB_USER")
-DB_PASSWORD = get_secret("DB_PASSWORD")
-DB_HOST = get_secret("DB_HOST")
-DB_PORT = get_secret("DB_PORT")
+def get_flag(setting):
+    return str(get_secret(setting, "")).lower() in ("1", "true", "yes", "on")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = False
+DEBUG = get_flag("DEBUG")
+
+# 체험(샘플) 사이트 모드: 샘플 데이터와 "체험 계정으로 둘러보기" 버튼을 켠다.
+DEMO_MODE = get_flag("MOA_DEMO")
+
+if DEBUG:
+    SECRET_KEY = get_secret("SECRET_KEY", "moa-local-development-only-key")
+else:
+    SECRET_KEY = get_secret("SECRET_KEY")
+
+# DB 설정이 없으면 SQLite 로 뜬다. 기존 MySQL 설정(secret.json)은 그대로 쓸 수 있다.
+DB_ENGINE = get_secret("DB_ENGINE", "django.db.backends.sqlite3")
+DB_NAME = get_secret("DB_NAME", str(BASE_DIR / "db.sqlite3"))
+DB_USER = get_secret("DB_USER", "")
+DB_PASSWORD = get_secret("DB_PASSWORD", "")
+DB_HOST = get_secret("DB_HOST", "")
+DB_PORT = get_secret("DB_PORT", "")
+
+if "mysql" in DB_ENGINE:
+    import pymysql
+    pymysql.install_as_MySQLdb()
 
 ALLOWED_HOSTS = ['*']
 
@@ -50,6 +72,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # NGINX 없이도 정적 파일(css, js, img)이 나오게 한다.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -71,6 +95,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'config.demo.demo_mode',
             ],
         },
     },
@@ -80,7 +105,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 
 # Database
-# https://docs.djangoproject.com/en/3.2/ref/settings/#databases
+# https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 DATABASES = {
     'default': {
@@ -93,9 +118,13 @@ DATABASES = {
     }
 }
 
+if DEMO_MODE:
+    # 체험 사이트는 서버가 여러 개로 나뉘어 떠도 로그인이 유지되도록 세션을 쿠키에 담는다.
+    SESSION_ENGINE = 'django.contrib.sessions.backends.signed_cookies'
+
 
 # Password validation
-# https://docs.djangoproject.com/en/3.2/ref/settings/#auth-password-validators
+# https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -114,15 +143,14 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # Internationalization
-# https://docs.djangoproject.com/en/3.2/topics/i18n/
+# https://docs.djangoproject.com/en/5.2/topics/i18n/
 
 LANGUAGE_CODE = 'ko-kr'
 
-TIME_ZONE = 'UTC'
+# 완료 시간을 한국 시간으로 입력받고 한국 시간으로 보여 준다.
+TIME_ZONE = 'Asia/Seoul'
 
 USE_I18N = True
-
-USE_L10N = True
 
 USE_TZ = True
 
@@ -135,6 +163,9 @@ STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'config', 'static')
 ]
 STATIC_ROOT = os.path.join(BASE_DIR, 'static/')
+
+# collectstatic 없이 config/static 에서 바로 서빙한다.
+WHITENOISE_USE_FINDERS = True
 
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 MEDIA_URL = "/media/"

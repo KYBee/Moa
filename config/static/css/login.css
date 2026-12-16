@@ -63,3 +63,16 @@
     margin: .5rem 0;
     color: red;
 }
+
+/* 체험(샘플) 사이트 모드 */
+.login__demo {
+    width: 16rem;
+}
+
+.login__demo__desc {
+    width: 16rem;
+    text-align: center;
+    font-size: .8rem;
+    margin: .8rem 0;
+    color: #555555;
+}

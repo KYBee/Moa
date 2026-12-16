@@ -1,6 +1,5 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.core.validators import URLValidator
-from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from .models import *
 from funding.models import *
@@ -8,20 +7,19 @@ from .forms import *
 from django.core.paginator import Paginator
 
 def order_list(request):
-    try:
-        sort = request.GET["sort"]
-        status = request.GET["status"]
-        # page = request.GET['page']
-    except:
-        sort = '0'
-        status = '1'
-        # page = '1'
+    # 완료 시간이 지난 주문은 구인 완료 상태로 바꾼다.
+    Order.close_expired()
+
+    sort = request.GET.get("sort", '0')
+    status = request.GET.get("status", '1')
+    # page = request.GET['page']
 
     # Query String을 통한 정렬
     if sort == '1':
         orders = Order.objects.all().order_by('target_time')
     else:
-        orders = Order.objects.all().order_by('-created_at')
+        # created_at 은 날짜만 담고 있어서 같은 날 만든 주문은 pk 로 순서를 정한다.
+        orders = Order.objects.all().order_by('-created_at', '-pk')
 
     # Query String을 통한 미완료, 전체 주문 Filtering
     if status == '1':
@@ -48,11 +46,10 @@ def order_read(request, pk):
     if request.user.is_anonymous:
         return redirect('user:user_login')
 
+    Order.close_expired()
+
     order = get_object_or_404(Order, pk=pk)
-    fund = None
-    if request.user.is_authenticated:
-        if Fund.objects.filter(participant=request.user, order=order).exists():
-            fund = get_object_or_404(Fund, participant=request.user, order=order)
+    fund = Fund.objects.filter(participant=request.user, order=order).first()
 
     context = {
         'order': order,
@@ -61,43 +58,59 @@ def order_read(request, pk):
 
     return render(request, 'order/order_read.html', context)
 
+
+def _check_order_form(form, check_time=True):
+    """주문서 폼을 검사해서 (저장 전 주문, 오류 표시) 를 돌려준다."""
+    error = {}
+
+    if not form.is_valid():
+        if 'target_time' in form.errors:
+            error['target_time'] = True
+        if 'chat_room' in form.errors:
+            error['chat_room'] = True
+        if not error:
+            error['form_invalid'] = True
+        return None, error
+
+    order = form.save(commit=False)
+
+    # "무관"을 체크하면 입력칸이 비활성화되어 값이 넘어오지 않는다.
+    if not order.target_people:
+        order.target_people = "무관"
+    if not order.target_money:
+        order.target_money = "무관"
+
+    if check_time and order.target_time <= timezone.now():
+        error['target_time'] = True
+
+    # 참여자가 오픈채팅방으로 모이기 때문에 링크는 꼭 있어야 한다.
+    if not order.chat_room:
+        error['chat_room'] = True
+
+    return order, error
+
+
 def order_create(request):
     if request.user.is_anonymous:
         return redirect('user:user_login')
 
     if request.method == "POST":
         form = OrderForm(request.POST)
+        order, error = _check_order_form(form)
 
-        error = {}
+        if not error:
+            order.host = request.user
+            order.save()
 
-        if form.is_valid():
-            # open chat url validation
-            try:
-                order = form.save(commit=False)
-                if order.target_people == None:
-                    order.target_people = "무관"
-
-                if order.target_money == None:
-                    order.target_money = "무관"
-
-                validate = URLValidator()
-                validate(order.chat_room)
-
-                order.host = request.user
-                order.save()
-
-                Fund.objects.create(
-                    order=order,
-                    participant=request.user,
-                )
-                return redirect('order:order_read', order.pk)
-            except:
-                pass
+            Fund.objects.create(
+                order=order,
+                participant=request.user,
+            )
+            return redirect('order:order_read', order.pk)
 
         context = {
             'form': form,
         }
-        error['target_time'] = True
         context.update(error)
         return render(request, 'order/order_create.html', context)
 
@@ -119,12 +132,18 @@ def order_update(request, pk):
 
     if request.method == "POST" and request.user == order.host:
         form = OrderForm(request.POST, instance=order)
-        if form.is_valid():
-            order = form.save(commit=False)
+        # 이미 완료된 주문은 지난 완료 시간을 그대로 둔 채 다른 내용만 고칠 수 있다.
+        order, error = _check_order_form(form, check_time=not order.order_status)
+
+        if not error:
             order.save()
             return redirect('order:order_read', order.pk)
-        else:
-            return redirect('order:order_list')
+
+        context = {
+            'form': form,
+        }
+        context.update(error)
+        return render(request, 'order/order_update.html', context)
     else:
         form = OrderForm(instance=order)
         context = {
@@ -145,7 +164,7 @@ def order_delete(request, pk):
         order.delete()
         return redirect('order:order_list')
     else:
-        redirect('order:order_read', order.pk)
+        return redirect('order:order_read', order.pk)
 
 def order_close(request, pk):
     if request.user.is_anonymous:
@@ -162,4 +181,4 @@ def order_close(request, pk):
 
         return redirect('order:order_read', order.pk)
     else:
-        redirect('order:order_read', order.pk)
+        return redirect('order:order_read', order.pk)

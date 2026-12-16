@@ -1,5 +1,6 @@
 from django.db import models
 from django.db.models import F, Q
+from django.utils import timezone
 from user.models import Participant
 
 class Order(models.Model):
@@ -16,6 +17,13 @@ class Order(models.Model):
 
     def __str__(self):
         return "{0} {1}".format(self.store, self.host)
+
+    @classmethod
+    def close_expired(cls):
+        """완료 시간이 지난 주문을 구인 완료 상태로 바꾼다."""
+        return cls.objects.filter(
+            order_status=False, target_time__lte=timezone.now()
+        ).update(order_status=True)
 
     class Meta:
         constraints = [

@@ -34,7 +34,7 @@
                         </div>
                         <div class="order__desc"><p>* 언제까지 주문을 모아볼지 정해주세요.</p></div>
                         {% if target_time %}
-                            <div class="unavailable"><p>오늘 이후의 날짜와 시간을 입력하세요.</p></div>             
+                            <div class="unavailable"><p>지금 이후의 날짜와 시간을 입력하세요.</p></div>             
                         {% endif %}
                         <div class="horizontal__line"></div>
                         <br>
@@ -62,10 +62,17 @@
                         <div class="order__create__field order__input">{{field}}
                         </div>
                         <div class="order__desc"><p>* 카카오톡 오픈채팅방 링크를 입력해주세요.</p></div>
+                        {% if chat_room %}
+                            <div class="unavailable"><p>오픈채팅방 링크를 주소 형식(https://...)으로 입력하세요.</p></div>
+                        {% endif %}
                     {% endif %}
 
                 {% endfor %}
                 
+                {% if form_invalid %}
+                    <div class="unavailable"><p>입력한 내용을 다시 확인해주세요.</p></div>
+                {% endif %}
+
                 <div class="order__create__button">
                     <button type="submit" class="order__create__submit">주문하기</button>
                 </div>
