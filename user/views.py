@@ -16,9 +16,13 @@ from django.conf import settings
 from django.http import Http404
 
 from config.demo import ensure_demo_data
+from config.sandbox import start_sandbox
 
 @csrf_protect
 def user_signup(request):
+    if settings.DEMO_MODE:
+        # 체험 사이트는 체험 계정으로만 들어온다.
+        raise Http404()
     if request.user.is_authenticated:
         return redirect('order:order_list')
 
@@ -81,6 +85,13 @@ def user_login(request):
     if request.user.is_authenticated:
         return redirect('order:order_list')
 
+    if settings.DEMO_MODE:
+        # 체험 사이트는 아이디·비밀번호 로그인을 받지 않는다. 체험 버튼만 보여 준다.
+        context = {'form': LoginForm()}
+        if request.method == "POST":
+            context['error'] = "체험 사이트에서는 체험 계정으로만 들어올 수 있습니다."
+        return render(request, 'user/user_login.html', context)
+
     if request.method == "POST":
         form = LoginForm(request.POST)
         
@@ -114,6 +125,8 @@ def user_logout(request):
                 
 
 def user_signup_success(request):
+    if settings.DEMO_MODE:
+        raise Http404()
     if request.user.is_authenticated:
         return redirect("order:order_list")
     else:
@@ -131,6 +144,8 @@ def user_demo_login(request):
         raise Http404()
 
     if request.method == "POST":
+        # 이 브라우저(방문자)만 쓰는 DB 를 열고, 샘플 주문이 다 끝났으면 새로 채운다.
+        start_sandbox(request)
         demo = ensure_demo_data()
         login(request, demo, backend='django.contrib.auth.backends.ModelBackend')
         return redirect('order:order_list')

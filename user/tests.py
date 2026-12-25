@@ -4,6 +4,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+import os
+
+from config.tests import SandboxTestCase
 from config.demo import DEMO_CHAT_ROOM, DEMO_EMAIL, DEMO_USERS, bootstrap, ensure_demo_data
 from funding.models import Fund
 from order.models import Order
@@ -46,25 +49,6 @@ class DemoModeTests(TestCase):
         response = self.client.post(reverse("user:user_demo_login"))
         self.assertEqual(response.status_code, 404)
 
-    @override_settings(DEMO_MODE=True)
-    def test_demo_login(self):
-        self.assertContains(self.client.get(reverse("user:user_login")), "체험 계정으로 둘러보기")
-        response = self.client.post(reverse("user:user_demo_login"))
-        self.assertRedirects(response, reverse("order:order_list"))
-        self.assertEqual(self.client.session["_auth_user_id"], str(Participant.objects.get(email=DEMO_EMAIL).pk))
-
-        response = self.client.get(reverse("order:order_list"))
-        self.assertEqual(len(response.context["orders"]), 3)
-
-        response = self.client.get(reverse("funding:funding_list"), {"status": "2"})
-        self.assertEqual([f.order.store for f in response.context["fundings"]], ["한강 피자"])
-
-    @override_settings(DEMO_MODE=True)
-    def test_get_demo_login_does_not_log_in(self):
-        response = self.client.get(reverse("user:user_demo_login"))
-        self.assertRedirects(response, reverse("user:user_login"))
-        self.assertNotIn("_auth_user_id", self.client.session)
-
     def test_demo_users_cannot_log_in_with_password(self):
         ensure_demo_data()
         for email, _ in DEMO_USERS:
@@ -82,12 +66,35 @@ class DemoModeTests(TestCase):
         self.assertEqual(ensure_demo_data().get_session_auth_hash(), first)
 
 
+class DemoLoginTests(SandboxTestCase):
+    def test_demo_login(self):
+        self.assertContains(self.client.get(reverse("user:user_login")), "체험 계정으로 둘러보기")
+        response = self.client.post(reverse("user:user_demo_login"))
+        self.assertRedirects(response, reverse("order:order_list"))
+        self.assertEqual(self.client.session["_auth_user_id"], "1")
+
+        response = self.client.get(reverse("order:order_list"))
+        self.assertEqual(len(response.context["orders"]), 4)
+
+        response = self.client.get(reverse("funding:funding_list"), {"status": "2"})
+        self.assertEqual([f.order.store for f in response.context["fundings"]], ["한강 피자"])
+
+    def test_get_demo_login_does_not_log_in(self):
+        response = self.client.get(reverse("user:user_demo_login"))
+        self.assertRedirects(response, reverse("user:user_login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_bootstrap_prepares_template_when_demo_on(self):
+        bootstrap()
+        self.assertTrue(os.path.exists(os.path.join(self.dirs["A"], "template.sqlite3")))
+
+
 class SeedDemoTests(TestCase):
     def test_seed_demo_creates_sample_users_and_orders(self):
         call_command("seed_demo", stdout=open("/dev/null", "w"))
         self.assertEqual(Participant.objects.count(), 4)
         samples = Order.objects.filter(chat_room=DEMO_CHAT_ROOM)
-        self.assertEqual(samples.count(), 5)
+        self.assertEqual(samples.count(), 6)
 
         closed = samples.filter(order_status=True)
         self.assertEqual(closed.count(), 2)
@@ -105,7 +112,7 @@ class SeedDemoTests(TestCase):
         call_command("seed_demo", stdout=open("/dev/null", "w"))
         call_command("seed_demo", stdout=open("/dev/null", "w"))
         self.assertEqual(Participant.objects.count(), 4)
-        self.assertEqual(Order.objects.count(), 5)
+        self.assertEqual(Order.objects.count(), 6)
 
     def test_ensure_demo_data_keeps_fresh_samples(self):
         ensure_demo_data()
@@ -117,19 +124,12 @@ class SeedDemoTests(TestCase):
         ensure_demo_data()
         Order.objects.update(order_status=True)
         ensure_demo_data()
-        self.assertEqual(Order.objects.filter(order_status=False).count(), 3)
+        self.assertEqual(Order.objects.filter(order_status=False).count(), 4)
 
     @override_settings(DEMO_MODE=False)
     def test_bootstrap_does_nothing_when_demo_off(self):
         bootstrap()
         self.assertFalse(Participant.objects.exists())
-
-    @override_settings(DEMO_MODE=True)
-    def test_bootstrap_prepares_data_when_demo_on(self):
-        bootstrap()
-        # 체험 데이터 자동 준비는 SQLite 일 때만 한다 (MySQL 등 실제 DB 는 건드리지 않는다).
-        expected = 5 if connection.vendor == "sqlite" else 0
-        self.assertEqual(Order.objects.count(), expected)
 
 
 class StaticFilesTests(TestCase):
@@ -142,7 +142,7 @@ class StaticFilesTests(TestCase):
             self.assertGreater(len(b"".join(response.streaming_content)), 0, path)
 
 
-class VercelSettingsTests(TestCase):
+class VercelSettingsTests(SandboxTestCase):
     """Vercel 처럼 HTTPS 프록시 뒤에 있을 때 POST 가 CSRF 검사에 막히지 않아야 한다."""
 
     HTTPS = {"HTTP_HOST": "moa-demo.vercel.app", "HTTP_X_FORWARDED_PROTO": "https",
@@ -156,11 +156,11 @@ class VercelSettingsTests(TestCase):
         token = client.cookies["csrftoken"].value
         return client.post(reverse("user:user_demo_login"), {"csrfmiddlewaretoken": token}, **self.HTTPS)
 
-    @override_settings(DEMO_MODE=True, SECURE_PROXY_SSL_HEADER=None)
+    @override_settings(SECURE_PROXY_SSL_HEADER=None)
     def test_without_proxy_header_setting_https_post_is_rejected(self):
         self.assertEqual(self._post_demo_login().status_code, 403)
 
-    @override_settings(DEMO_MODE=True, SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))
+    @override_settings(SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))
     def test_with_proxy_header_setting_https_post_passes(self):
         self.assertRedirects(self._post_demo_login(), reverse("order:order_list"), fetch_redirect_response=False)
 
@@ -168,11 +168,11 @@ class VercelSettingsTests(TestCase):
         import os, subprocess, sys
         code = ("import django, os; os.environ['DJANGO_SETTINGS_MODULE']='config.settings'; "
                 "from django.conf import settings as s; "
-                "print(s.SECURE_PROXY_SSL_HEADER, s.DATABASES['default']['NAME'])")
-        env = {k: v for k, v in os.environ.items() if k not in ("DB_NAME", "DB_ENGINE")}
+                "print(s.SECURE_PROXY_SSL_HEADER, s.DATABASES['default']['NAME'], s.DEMO_SANDBOX_DIR)")
+        env = {k: v for k, v in os.environ.items() if k not in ("DB_NAME", "DB_ENGINE", "DEMO_SANDBOX_DIR")}
         env.update(VERCEL="1", SECRET_KEY="x")
         out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
-        self.assertIn("('HTTP_X_FORWARDED_PROTO', 'https') /tmp/moa-demo.sqlite3", out.stdout)
+        self.assertIn("('HTTP_X_FORWARDED_PROTO', 'https') /tmp/moa-demo.sqlite3 /tmp/moa-sandboxes", out.stdout)
 
 
 class OrderReadLayoutTests(TestCase):

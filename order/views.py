@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 
@@ -97,6 +98,10 @@ def order_create(request):
     if request.method == "POST":
         form = OrderForm(request.POST)
         order, error = _check_order_form(form)
+
+        # 체험 사이트는 방문자 데이터를 쿠키에 담기 때문에 주문 수에 한도가 있다.
+        if settings.DEMO_MODE and Order.objects.count() >= settings.DEMO_MAX_ORDERS:
+            error['demo_limit'] = True
 
         if not error:
             order.host = request.user

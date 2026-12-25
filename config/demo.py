@@ -2,12 +2,13 @@
 
 MOA_DEMO=1 일 때만 동작한다. 실제 사람 정보 없이 가짜 계정과 가짜 주문으로
 주요 화면(목록, 상세, 참여, 주문 만들기, 나의 주문)을 눌러 볼 수 있게 한다.
+방문자마다 따로 쓰는 DB 는 config/sandbox.py 가 맡는다.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connections, router, transaction
 from django.utils import timezone
 
 try:
@@ -29,7 +30,7 @@ DEMO_USERS = [
 
 def demo_mode(request):
     """템플릿에서 체험 모드 여부를 알 수 있게 한다."""
-    return {"demo_mode": settings.DEMO_MODE}
+    return {"demo_mode": settings.DEMO_MODE, "demo_max_orders": settings.DEMO_MAX_ORDERS}
 
 
 def _demo_user(email, username):
@@ -72,13 +73,18 @@ def _demo_order(store, host, minutes, people, money, place,
     return order
 
 
+def _write_alias():
+    from order.models import Order
+    return router.db_for_write(Order) or "default"
+
+
 @contextmanager
-def _sqlite_lock():
+def _sqlite_lock(alias="default"):
     """SQLite 파일 하나를 여러 서버 프로세스가 같이 쓸 때, 준비 작업을 한 번에 하나만 한다.
 
     (gunicorn -w 2 로 띄우면 두 프로세스가 동시에 migrate 를 돌려 부팅이 깨졌다.)
     """
-    db = settings.DATABASES["default"]
+    db = connections[alias].settings_dict
     if fcntl is None or "sqlite" not in db["ENGINE"] or str(db["NAME"]).startswith(":memory:") \
             or "mode=memory" in str(db["NAME"]):
         yield
@@ -95,16 +101,23 @@ def ensure_demo_data(force=False):
     """샘플 계정과 샘플 주문을 준비하고 체험 계정을 돌려준다.
 
     진행 중인 샘플 주문이 시간이 지나 모두 마감됐으면 샘플 주문을 새로 만든다.
+    체험 방문자의 DB 가 정해져 있으면(config/sandbox.py) 그 DB 에 만든다.
     """
-    with _sqlite_lock(), transaction.atomic():
+    alias = _write_alias()
+    # 방문자 DB 는 그 방문자만 쓰므로 잠그지 않는다 (만드는 동안은 sandbox 가 잠근다).
+    lock = _sqlite_lock() if alias == "default" else nullcontext()
+    with lock, transaction.atomic(using=alias):
         return _ensure_demo_data(force)
+
+
+def ensure_demo_users():
+    return [_demo_user(email, username) for email, username in DEMO_USERS]
 
 
 def _ensure_demo_data(force):
     from order.models import Order
 
-    users = [_demo_user(email, username) for email, username in DEMO_USERS]
-    demo, mate1, mate2, mate3 = users
+    demo, mate1, mate2, mate3 = ensure_demo_users()
 
     samples = Order.objects.filter(chat_room=DEMO_CHAT_ROOM)
     fresh = samples.filter(
@@ -126,21 +139,17 @@ def _ensure_demo_data(force):
     _demo_order("흑석 치킨", mate2, 2 * 60, "4", "무관", "308관 정문",
                 joiners=[demo, mate3])
     _demo_order("청룡 마라탕", mate1, 40, "3", "20000", "309관 1층 로비")
+    _demo_order("중앙 돈까스", mate3, 5 * 60, "무관", "12000", "308관 정문",
+                joiners=[mate1])
     return demo
 
 
 def bootstrap():
-    """체험 모드 + SQLite 일 때, 서버가 뜨면서 테이블과 샘플 데이터를 준비한다.
+    """체험 모드면 서버가 뜰 때 방문자 DB 의 바탕(빈 테이블)을 미리 만들어 둔다.
 
-    서버리스처럼 디스크가 임시인 곳에서는 DB 파일이 매번 새로 생기기 때문이다.
+    서버리스처럼 디스크가 임시인 곳에서는 매번 새로 생기기 때문이다.
     """
     if not settings.DEMO_MODE:
         return
-    if "sqlite" not in settings.DATABASES["default"]["ENGINE"]:
-        return
-    from django.core.management import call_command
-
-    with _sqlite_lock():
-        call_command("migrate", interactive=False, verbosity=0)
-        with transaction.atomic():
-            _ensure_demo_data(force=False)
+    from config.sandbox import prepare_template
+    prepare_template()
