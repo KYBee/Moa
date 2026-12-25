@@ -34,7 +34,7 @@ KYBee(12-25): "그냥 체험 계정으로만 가능하게 그리고 기능이 �
 
 ## 멈춰야 하는 경우
 
-- PR #9 머지가 막히면 우회하지 않고 KYBee 에게 묻는다 (실제로 막힘: 승인 리뷰 1개 필요)
+- PR #9 머지가 막히면 우회하지 않고 KYBee 에게 묻는다 (실제로 막힘: 승인 리뷰 1개 필요 → KYBee 가 이번 한 번 관리자 머지를 허락해 머지함, 커밋 4241b3d)
 
 ## 교차 검증
 
@@ -54,7 +54,7 @@ KYBee(12-25): "그냥 체험 계정으로만 가능하게 그리고 기능이 �
 
 ## 결과 보고
 
-- 결과: 체험 계정 전용 사이트. 서버 두 개를 번갈아 불러도 만들기·수정·완료·참여·삭제·로그아웃 후 재입장이 이어지고, 다른 방문자에게는 보이지 않는다.
+- 결과: PR https://github.com/KYBee/Moa/pull/10 (머지 안 함). 체험 계정 전용 사이트. 서버 두 개를 번갈아 불러도 만들기·수정·완료·참여·삭제·로그아웃 후 재입장이 이어지고, 다른 방문자에게는 보이지 않는다.
 - 바뀐 것: `config/sandbox.py`(새), `config/demo.py`, settings(미들웨어·라우터·`DEMO_SANDBOX_DIR`·`DEMO_MAX_ORDERS`), user·funding·order 뷰 일부, 로그인·레이아웃·주문 만들기 템플릿, 테스트(`config/tests.py` 새로, `user/tests.py`), `docs/DEPLOY.md`
 - 검증 방법: `SECRET_KEY=test-only .venv/bin/python manage.py test` 57개 (SQLite·MySQL), 고친 곳을 일부러 깨서 실패 확인, gunicorn 두 개 + Playwright(1280, iPhone 13)
-- 남은 일: PR #9 머지(승인 필요), 이 PR 리뷰·머지, Vercel 에서 실제 확인
+- 남은 일: 이 PR 리뷰·머지 (master 보호 규칙상 승인 필요), Vercel 에서 실제 확인
