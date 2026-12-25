@@ -140,3 +140,47 @@ class StaticFilesTests(TestCase):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200, path)
             self.assertGreater(len(b"".join(response.streaming_content)), 0, path)
+
+
+class VercelSettingsTests(TestCase):
+    """Vercel 처럼 HTTPS 프록시 뒤에 있을 때 POST 가 CSRF 검사에 막히지 않아야 한다."""
+
+    HTTPS = {"HTTP_HOST": "moa-demo.vercel.app", "HTTP_X_FORWARDED_PROTO": "https",
+             "HTTP_ORIGIN": "https://moa-demo.vercel.app",
+             "HTTP_REFERER": "https://moa-demo.vercel.app/user/login"}
+
+    def _post_demo_login(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        client.get(reverse("user:user_login"), **self.HTTPS)
+        token = client.cookies["csrftoken"].value
+        return client.post(reverse("user:user_demo_login"), {"csrfmiddlewaretoken": token}, **self.HTTPS)
+
+    @override_settings(DEMO_MODE=True, SECURE_PROXY_SSL_HEADER=None)
+    def test_without_proxy_header_setting_https_post_is_rejected(self):
+        self.assertEqual(self._post_demo_login().status_code, 403)
+
+    @override_settings(DEMO_MODE=True, SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))
+    def test_with_proxy_header_setting_https_post_passes(self):
+        self.assertRedirects(self._post_demo_login(), reverse("order:order_list"), fetch_redirect_response=False)
+
+    def test_vercel_env_turns_on_settings(self):
+        import os, subprocess, sys
+        code = ("import django, os; os.environ['DJANGO_SETTINGS_MODULE']='config.settings'; "
+                "from django.conf import settings as s; "
+                "print(s.SECURE_PROXY_SSL_HEADER, s.DATABASES['default']['NAME'])")
+        env = {k: v for k, v in os.environ.items() if k not in ("DB_NAME", "DB_ENGINE")}
+        env.update(VERCEL="1", SECRET_KEY="x")
+        out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+        self.assertIn("('HTTP_X_FORWARDED_PROTO', 'https') /tmp/moa-demo.sqlite3", out.stdout)
+
+
+class OrderReadLayoutTests(TestCase):
+    def test_order_read_has_no_fixed_height(self):
+        # 높이를 고정하면 휴대폰에서 호스트 버튼(수정/삭제/완료)이 푸터에 가려진다.
+        from order.tests import make_order, make_user
+        host = make_user("host")
+        self.client.force_login(host)
+        response = self.client.get(reverse("order:order_read", args=[make_order(host).pk]))
+        self.assertNotContains(response, "height: 75vh")
+        self.assertContains(response, "주문 완료")

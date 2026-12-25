@@ -3,10 +3,17 @@
 MOA_DEMO=1 일 때만 동작한다. 실제 사람 정보 없이 가짜 계정과 가짜 주문으로
 주요 화면(목록, 상세, 참여, 주문 만들기, 나의 주문)을 눌러 볼 수 있게 한다.
 """
+from contextlib import contextmanager
 from datetime import timedelta
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 DEMO_EMAIL = "demo@example.com"
 DEMO_CHAT_ROOM = "https://example.com/moa-demo-chat"
@@ -65,11 +72,35 @@ def _demo_order(store, host, minutes, people, money, place,
     return order
 
 
+@contextmanager
+def _sqlite_lock():
+    """SQLite 파일 하나를 여러 서버 프로세스가 같이 쓸 때, 준비 작업을 한 번에 하나만 한다.
+
+    (gunicorn -w 2 로 띄우면 두 프로세스가 동시에 migrate 를 돌려 부팅이 깨졌다.)
+    """
+    db = settings.DATABASES["default"]
+    if fcntl is None or "sqlite" not in db["ENGINE"] or str(db["NAME"]).startswith(":memory:") \
+            or "mode=memory" in str(db["NAME"]):
+        yield
+        return
+    with open("{}.lock".format(db["NAME"]), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
 def ensure_demo_data(force=False):
     """샘플 계정과 샘플 주문을 준비하고 체험 계정을 돌려준다.
 
     진행 중인 샘플 주문이 시간이 지나 모두 마감됐으면 샘플 주문을 새로 만든다.
     """
+    with _sqlite_lock(), transaction.atomic():
+        return _ensure_demo_data(force)
+
+
+def _ensure_demo_data(force):
     from order.models import Order
 
     users = [_demo_user(email, username) for email, username in DEMO_USERS]
@@ -109,5 +140,7 @@ def bootstrap():
         return
     from django.core.management import call_command
 
-    call_command("migrate", interactive=False, verbosity=0)
-    ensure_demo_data()
+    with _sqlite_lock():
+        call_command("migrate", interactive=False, verbosity=0)
+        with transaction.atomic():
+            _ensure_demo_data(force=False)
