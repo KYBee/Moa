@@ -1,5 +1,5 @@
 from django.db import models
-from django.db.models import F, Q
+from django.utils import timezone
 from user.models import Participant
 
 class Order(models.Model):
@@ -14,13 +14,15 @@ class Order(models.Model):
     created_at = models.DateField(auto_now_add=True, verbose_name="생성일")
     updated_at = models.DateField(auto_now_add=True, verbose_name="수정일")
 
+    # 완료 시간이 지금 이후인지는 order/views.py 의 _check_order_form 에서 검사한다.
+    # (예전 DB CHECK 제약은 날짜와 UTC 시각을 비교해 한국 시간 새벽 주문을 막아서 0007 에서 뺐다.)
+
     def __str__(self):
         return "{0} {1}".format(self.store, self.host)
 
-    class Meta:
-        constraints = [
-            models.CheckConstraint(
-                check = Q(target_time__gt=F('updated_at')),
-                name = "target_time_earlier_than_now"
-            )
-        ]
+    @classmethod
+    def close_expired(cls):
+        """완료 시간이 지난 주문을 구인 완료 상태로 바꾼다."""
+        return cls.objects.filter(
+            order_status=False, target_time__lte=timezone.now()
+        ).update(order_status=True)

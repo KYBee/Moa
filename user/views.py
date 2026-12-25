@@ -12,6 +12,10 @@ from django.core.validators import validate_email
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.views.decorators.csrf import csrf_protect
+from django.conf import settings
+from django.http import Http404
+
+from config.demo import ensure_demo_data
 
 @csrf_protect
 def user_signup(request):
@@ -117,3 +121,18 @@ def user_signup_success(request):
 
         }
         return render(request, 'user/user_signup_success.html', context)
+
+
+
+@csrf_protect
+def user_demo_login(request):
+    """체험(샘플) 사이트: 가입 없이 체험 계정으로 로그인한다. MOA_DEMO 가 켜져 있을 때만 동작."""
+    if not settings.DEMO_MODE:
+        raise Http404()
+
+    if request.method == "POST":
+        demo = ensure_demo_data()
+        login(request, demo, backend='django.contrib.auth.backends.ModelBackend')
+        return redirect('order:order_list')
+
+    return redirect('user:user_login')

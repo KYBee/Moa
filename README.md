@@ -114,3 +114,7 @@
 </br></br></br>
 
 https://gdsc-cau.github.io/CAUCON/conferences/moa
+
+
+### 6) 실행과 체험 사이트
+로컬 실행, 테스트, Vercel 무료 배포 순서는 [docs/DEPLOY.md](docs/DEPLOY.md) 에 있다. `MOA_DEMO=1` 로 띄우면 가입 없이 **체험 계정으로 둘러보기** 로 샘플 데이터를 볼 수 있다.

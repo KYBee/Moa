@@ -16,6 +16,9 @@ from .models import *;
 """
 def funding_list(request):
     if request.user.is_authenticated:
+        # 완료 시간이 지난 주문은 구인 완료 상태로 바꾼다.
+        Order.close_expired()
+
         try:
             status = request.GET['status']
         except:
@@ -72,23 +75,31 @@ def funding_login(request):
 """
 pk : order.pk
 """
-#TODO : Front 에서 확인 후 Handling -> 만약 만료된 주문을 신청하려 하는 경우
 def funding_create(request, pk):
+    if request.user.is_anonymous:
+        return redirect('user:user_login')
+
     if request.method == "POST":
+        Order.close_expired()
         order = get_object_or_404(Order, pk=pk)
-        Fund.objects.create(
-            order=order,
-            participant=request.user,
-        )
+        # 완료된(만료 포함) 주문에는 참여할 수 없고, 같은 주문에 두 번 참여할 수 없다.
+        already = Fund.objects.filter(order=order, participant=request.user).exists()
+        if not order.order_status and not already:
+            Fund.objects.create(
+                order=order,
+                participant=request.user,
+            )
     return redirect("order:order_read", pk)
 
 """
 pk : funding.pk
 """
 def funding_delete(request, pk):
+    if request.user.is_anonymous:
+        return redirect('user:user_login')
+
     fund = get_object_or_404(Fund, pk=pk)
     if request.method == "POST":
-        fund = get_object_or_404(Fund, pk=pk)
         if fund.participant == request.user:
             fund.delete()
     return redirect("order:order_read", fund.order.pk)

@@ -14,3 +14,7 @@ from django.core.wsgi import get_wsgi_application
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 
 application = get_wsgi_application()
+
+# 체험(샘플) 사이트 모드면 테이블과 샘플 데이터를 준비한다. (config/demo.py)
+from config.demo import bootstrap
+bootstrap()
