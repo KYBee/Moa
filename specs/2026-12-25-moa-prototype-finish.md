@@ -63,7 +63,7 @@ KYBee(12-16): 사이트는 크게 고치지 말고 README 에 설명돼 있는�
 
 ## 결과 보고
 
-- 결과: 체험 사이트로 끝까지 눌러 볼 수 있는 상태. 테스트 44개(SQLite·MySQL) 통과, PR 은 아래 링크
+- 결과: 체험 사이트로 끝까지 눌러 볼 수 있는 상태. 테스트 44개(SQLite·MySQL) 통과. PR: https://github.com/KYBee/Moa/pull/9 (머지 안 함)
 - 바뀐 것: CHECK 제약 제거(0007), 체험 준비 잠금·고정 비밀번호 값, 주문 상세 인라인 높이 제거, Vercel 대비 설정, 테스트 3개 파일, `docs/DEPLOY.md`, README 실행 안내 한 단락, `.python-version`
 - 검증 방법: `manage.py test` (SQLite, MySQL 8.4), `makemigrations --check`, Playwright 로 컴퓨터·휴대폰 폭 클릭 확인과 전후 그림, VERCEL=1 흉내 실행
 - 남은 일: Vercel 가입·배포(KYBee), 데이터를 오래 남길지(외부 DB) 결정, 머지
