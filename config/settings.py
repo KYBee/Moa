@@ -40,9 +40,13 @@ if DEBUG:
 else:
     SECRET_KEY = get_secret("SECRET_KEY")
 
+# Vercel 이 빌드와 실행 때 VERCEL=1 을 넣어 준다. (docs/DEPLOY.md)
+ON_VERCEL = "VERCEL" in os.environ
+
 # DB 설정이 없으면 SQLite 로 뜬다. 기존 MySQL 설정(secret.json)은 그대로 쓸 수 있다.
+# Vercel 에서는 /tmp 만 쓸 수 있어서 SQLite 파일을 거기에 둔다.
 DB_ENGINE = get_secret("DB_ENGINE", "django.db.backends.sqlite3")
-DB_NAME = get_secret("DB_NAME", str(BASE_DIR / "db.sqlite3"))
+DB_NAME = get_secret("DB_NAME", "/tmp/moa-demo.sqlite3" if ON_VERCEL else str(BASE_DIR / "db.sqlite3"))
 DB_USER = get_secret("DB_USER", "")
 DB_PASSWORD = get_secret("DB_PASSWORD", "")
 DB_HOST = get_secret("DB_HOST", "")
@@ -53,6 +57,12 @@ if "mysql" in DB_ENGINE:
     pymysql.install_as_MySQLdb()
 
 ALLOWED_HOSTS = ['*']
+
+# HTTPS 프록시(Vercel) 뒤에서 POST 가 CSRF 검사에 막히지 않게 원래 https 였음을 알려 준다.
+if ON_VERCEL:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# 다른 곳에 올릴 때 필요하면 "https://a.example.com,https://b.example.com" 처럼 넣는다.
+CSRF_TRUSTED_ORIGINS = [o for o in get_secret("CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 
 # Application definition
 

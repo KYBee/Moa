@@ -31,7 +31,9 @@ def _demo_user(email, username):
     user = Participant.objects.filter(email=email).first()
     if user is None:
         user = Participant(email=email, username=username, is_agree=True)
-        user.set_unusable_password()
+        # "!" 로 시작하면 비밀번호 로그인이 안 된다. set_unusable_password() 는 값이
+        # 매번 달라서, 서버가 여러 개로 떠 DB 가 따로 생기면 쿠키 로그인이 풀린다.
+        user.password = "!moa-demo-unusable"
         user.save()
     return user
 
@@ -42,11 +44,11 @@ def _demo_order(store, host, minutes, people, money, place,
     from order.models import Order
 
     now = timezone.now()
-    # 완료 시간은 생성일보다 뒤여야 하므로 먼저 미래 시간으로 만들고 나서 맞춘다.
     order = Order.objects.create(
         store=store,
         host=host,
-        target_time=now + timedelta(days=2),
+        target_time=now + timedelta(minutes=minutes),
+        order_status=closed,
         target_people=people,
         target_money=money,
         receive_place=place,
@@ -56,11 +58,10 @@ def _demo_order(store, host, minutes, people, money, place,
     for joiner in joiners:
         Fund.objects.create(order=order, participant=joiner)
 
-    changes = {"target_time": now + timedelta(minutes=minutes), "order_status": closed}
     if days_ago:
+        # 생성일은 auto_now_add 라서 만든 뒤에 지난 날짜로 바꾼다.
         created = timezone.localdate() - timedelta(days=days_ago)
-        changes.update(created_at=created, updated_at=created)
-    Order.objects.filter(pk=order.pk).update(**changes)
+        Order.objects.filter(pk=order.pk).update(created_at=created, updated_at=created)
     return order
 
 
