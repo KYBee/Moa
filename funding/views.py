@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.http import Http404
 from django.shortcuts import render, redirect, get_object_or_404
 
 from django.views.decorators.csrf import csrf_protect
@@ -47,6 +49,9 @@ def funding_list(request):
 
 @csrf_protect
 def funding_login(request):
+    if settings.DEMO_MODE:
+        # 체험 사이트는 체험 계정으로만 들어온다 (user:user_login 의 체험 버튼).
+        raise Http404()
     if request.method == "POST":
         form = LoginForm(request.POST)
         

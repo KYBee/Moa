@@ -338,3 +338,4 @@ pip-selfcheck.json
 
 # End of 
 https://www.toptal.com/developers/gitignore/api/django,python,visualstudiocode,macos,venv
+.demo-sandboxes/

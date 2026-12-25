@@ -85,6 +85,8 @@ MIDDLEWARE = [
     # NGINX 없이도 정적 파일(css, js, img)이 나오게 한다.
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # 체험 모드(MOA_DEMO=1)에서만 동작: 방문자마다 따로 쓰는 DB (config/sandbox.py)
+    'config.sandbox.DemoSandboxMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -128,9 +130,18 @@ DATABASES = {
     }
 }
 
+# 체험 방문자의 요청 동안에만 그 방문자 DB 로 보낸다. 그 밖에는 아무 일도 하지 않는다.
+DATABASE_ROUTERS = ['config.sandbox.SandboxRouter']
+
 if DEMO_MODE:
     # 체험 사이트는 서버가 여러 개로 나뉘어 떠도 로그인이 유지되도록 세션을 쿠키에 담는다.
     SESSION_ENGINE = 'django.contrib.sessions.backends.signed_cookies'
+
+# 체험 방문자 DB 를 두는 폴더. Vercel 에서는 /tmp 만 쓸 수 있다.
+DEMO_SANDBOX_DIR = get_secret(
+    "DEMO_SANDBOX_DIR", "/tmp/moa-sandboxes" if ON_VERCEL else str(BASE_DIR / ".demo-sandboxes"))
+# 방문자 한 명이 가질 수 있는 주문 수 (내용을 쿠키에 담기 때문에 둔 한도)
+DEMO_MAX_ORDERS = 20
 
 
 # Password validation

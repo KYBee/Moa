@@ -16,6 +16,19 @@
             </div>
         </div>
 
+        {% if demo_mode %}
+            {# 체험 사이트: 아이디·비밀번호 로그인 없이 체험 계정으로만 들어온다. #}
+            <form action="{% url 'user:user_demo_login' %}" method="POST" class="login__form">
+                {%csrf_token%}
+                {% if error %}
+                    <p class="unavailable">{{error}}</p>
+                {% endif %}
+                <div class="login__button">
+                    <button type="submit" class="login__submit login__demo">체험 계정으로 둘러보기</button>
+                </div>
+                <p class="login__demo__desc">체험 사이트입니다. 가입 없이 샘플 데이터로 모든 기능을 눌러 볼 수 있습니다. 바꾼 내용은 이 브라우저에만 남습니다.</p>
+            </form>
+        {% else %}
         <form action="" method="POST" class="login__form">
             {%csrf_token%}
                 
@@ -37,15 +50,6 @@
                 <button type="submit" class="login__submit">로그인</button>
             </div>
         </form>
-
-        {% if demo_mode %}
-            <form action="{% url 'user:user_demo_login' %}" method="POST" class="login__form">
-                {%csrf_token%}
-                <div class="login__button">
-                    <button type="submit" class="login__submit login__demo">체험 계정으로 둘러보기</button>
-                </div>
-                <p class="login__demo__desc">체험 사이트입니다. 가입 없이 샘플 데이터로 둘러볼 수 있습니다.</p>
-            </form>
         {% endif %}
     </div>
 

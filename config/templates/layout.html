@@ -42,7 +42,9 @@
                 <li> </li>
             {% else %}
                 <li><a href="{% url 'user:user_login' %}">로그인</a></li>
+                {% if not demo_mode %}
                 <li><a href="{% url 'user:user_signup' %}">회원가입</a></li>
+                {% endif %}
                 <li> </li>
             {% endif %}
         </ul>
