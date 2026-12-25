@@ -245,6 +245,7 @@ class DemoOnlyAccessTests(SandboxTestCase):
         page = c.get(reverse("user:user_login"))
         self.assertContains(page, "체험 계정으로 둘러보기")
         self.assertNotContains(page, 'name="password"')
+        self.assertNotContains(page, "js/login.js")  # 없는 입력칸을 찾다 오류가 나지 않게
         self.assertNotContains(page, "회원가입")
 
     def test_password_login_and_signup_are_refused(self):
